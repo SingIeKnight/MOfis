@@ -389,6 +389,19 @@ public sealed class SheetGrid : FrameworkElement
         }
 
         var wb = _sheet.Workbook;
+
+        // Tum sutun/satir dolgusu (sutun ya da satir stilinde; hucresi olmayan alanlarda da gorunur).
+        // Yalnizca tanimli sutun/satirlara bakilir: Columns(a, b) / Row(r) cagirmak bos kayit olusturur.
+        foreach (var col in _sheet.Columns().Where(cl => cl.ColumnNumber() >= c1 && cl.ColumnNumber() <= c2))
+            if (AxisFill(col.Style, wb) is { } b)
+            {
+                double x = ColX(col.ColumnNumber());
+                dc.DrawRectangle(b, null, new Rect(x, HeaderH, Cols.Size(col.ColumnNumber()), bottom - HeaderH));
+            }
+        foreach (var row in _sheet.RowsUsed(XLCellsUsedOptions.All, rw => rw.RowNumber() >= r1 && rw.RowNumber() <= r2))
+            if (AxisFill(row.Style, wb) is { } b)
+                dc.DrawRectangle(b, null, new Rect(rhw, RowY(row.RowNumber()), right - rhw, Rows.Size(row.RowNumber())));
+
         var used = _sheet.Range(r1, c1, r2, c2).CellsUsed(XLCellsUsedOptions.All).ToList();
         // Birlesik araligin sol ust hucresi gorunur alanin disinda kalabilir: onu da ekle.
         foreach (var m in merges)
@@ -450,6 +463,13 @@ public sealed class SheetGrid : FrameworkElement
         dc.Pop(); // zoom
     }
 
+    private static Brush? AxisFill(IXLStyle st, IXLWorkbook wb)
+    {
+        if (st.Fill.PatternType == XLFillPatternValues.None) return null;
+        var c = SheetDisplay.ToWpf(st.Fill.PatternType == XLFillPatternValues.Solid ? st.Fill.BackgroundColor : st.Fill.PatternColor, wb);
+        return c is { } col ? SheetDisplay.Brush(col) : null;
+    }
+
     private Rect AreaRect(int r, int c, CellRange? merge)
     {
         if (merge is { } m)
@@ -465,7 +485,7 @@ public sealed class SheetGrid : FrameworkElement
         var key = (name, bold, italic);
         if (!_typefaces.TryGetValue(key, out var tf))
         {
-            tf = new Typeface(new FontFamily(string.IsNullOrWhiteSpace(name) ? "Calibri" : name),
+            tf = new Typeface(new FontFamily(SheetDisplay.FontOrFallback(name)),
                 italic ? FontStyles.Italic : FontStyles.Normal, bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal);
             _typefaces[key] = tf;
         }

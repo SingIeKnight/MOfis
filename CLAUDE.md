@@ -11,7 +11,7 @@ değişiklik sonrası Türkçe commit Summary + Description verilir.
 | `Common/` | `AppInfo` (ad, sürüm, AppData yolları, `Units` px/pt/twip/emu), `AppActions` (yeni/aç), `RecentFiles`, `InputDialog`, `ErrorLog` (`%LocalAppData%\MOfis\hatalar.log`), `Screenshot` (geliştirme aracı) |
 | `Shell/` | `StartWindow` (başlangıç ekranı), `RelayCommand` |
 | `Writer/` | Kelime işlemci: `WriterWindow` (şerit, olaylar), `DocumentModel` (`PageSettings`, `StyleCatalog`, `DocHelpers`), `DocxImporter` / `DocxExporter` (FlowDocument ↔ DOCX), `DocumentIO` (docx/rtf/txt, otomatik kurtarma, yazdırma/PDF), `Ruler`, `Pickers` (renk, tablo seçici, `LineIcons`, `TableOps`), `FindReplaceWindow` |
-| `Sheet/` | Hesap tablosu: `SheetWindow` (şerit, formül çubuğu, düzenleme, pano, geri al, sayfa sekmeleri), `SheetGrid` (kendi çizdiğimiz sanallaştırılmış ızgara, `OnRender`), `AxisLayout` (satır/sütun boyutları, yalnızca farklı olanlar saklanır), `FormulaLocale` (TR↔EN formül çevirisi), `CellInput` (Türkçe giriş ayrıştırma, düzenleme metni), `CellFormat`/`SheetDisplay` (görünen metin, renkler), `SheetIO` (xlsx/csv), `SheetOps` (kopyala, yapıştır, otomatik toplam, adres), `SheetEngine` (formül doğrulama, döngü kurtarma, geri al anlık görüntüleri) |
+| `Sheet/` | Hesap tablosu: `SheetWindow` (şerit, formül çubuğu, düzenleme, pano, geri al, sayfa sekmeleri), `SheetGrid` (kendi çizdiğimiz sanallaştırılmış ızgara, `OnRender`), `AxisLayout` (satır/sütun boyutları, yalnızca farklı olanlar saklanır), `FormulaLocale` (TR↔EN formül çevirisi), `CellInput` (Türkçe giriş ayrıştırma, düzenleme metni), `CellFormat`/`SheetDisplay` (görünen metin, renkler), `SheetIO` (xlsx/csv), `SheetOps` (kopyala, yapıştır, otomatik toplam, adres), `SheetEngine` (formül doğrulama, döngü kurtarma, geri al: hücre + kitap adımları), `SheetFormat` (sayı biçimleri, ondalık artır/azalt, kenarlık, birleştir, stil hedefi), `SheetWindow.Format.cs` (Giriş sekmesi biçim düğmeleri), `SheetIcons` |
 | `Tests/` | xUnit (ana projeden `Compile Remove="Tests\**"` ile hariç). WPF nesneleri STA iş parçacığında çalıştırılır |
 | `Theme.xaml` | Renkler (vurgu rengi indigo `#4338CA`) ve şerit stilleri (`RibbonLarge/Small/Toggle/Group/Tabs/Tab`) |
 
@@ -68,6 +68,19 @@ Ekran görüntüsü alıp `Read` ile bakmak, arayüz değişikliklerini doğrula
   yeniden açmak (`SheetEngine.Rebuild`). `SheetWindow.ApplyChange` döngüde değişikliği geri alıp bunu yapar.
 - ClosedXML 0.105'in hesaplayamadığı fonksiyonlar `FormulaLocale.EngineMissing` listesinde (ÇOKEĞER, ÇAPRAZARA, KÜÇÜK,
   EĞERORTALAMA, ELEMAN, DOLAYLI, KAYDIR...): #AD? verir ama adları yine çevrilir. Paket güncellenince test bu listeyi denetler.
+- **Geri al iki türlü** (`UndoStep`): hücre adımı (`CellSnap`: değer/formül + `IXLStyle`, ≤20 000 hücre) ve kitap adımı
+  (`SheetEngine.Snapshot` baytları; birleştirme, yazı boyutu, tüm sütun/satır biçimi, büyük seçimler; en fazla 20 tane).
+  Kitap adımı "öteki durumu" tutar, geri al/yinele ikisi de `SwapBook` ile yer değiştirir.
+- ClosedXML'de `cell.Style` **değer kopyası** verir (sonraki değişiklikler etkilemez) ve başka kitaba da `c.Style = snap` ile yazılabilir.
+- **ClosedXML akışa kaydettikten sonra o akışı kaynak tutar.** `SaveAs(stream)` akışı `using` ile kapatılırsa sonraki
+  `SaveAs` "Cannot access a closed Stream" verir. `Snapshot`/`Rebuild` akışı kapatmaz; `SheetIO.Save` de dosya akışına
+  değil kapatılmayan belleğe kaydedip baytları dosyaya yazar (yoksa kayıttan sonraki her kitap adımı "closed file" verir).
+- Tüm sütun/satır seçimine biçim, `SheetFormat.StyleOf` ile sütun/satır stiline yazılır (hücre oluşmaz; yeni hücre bu stili alır).
+  Çizimde `ws.Columns()` (tanımlı sütunlar) + `RowsUsed(All, filtre)` kullan: `Columns(a, b)` / `Row(r)` boş kayıt oluşturur.
+- Excel "otomatik" rengi (indeks 64/65) ClosedXML'de saydam beyaz gelir → `ToWpf` null döner (kenarlık siyah çizilir).
+- Kurulu olmayan yazı tipi (ör. yeni Excel'in Aptos'u) `SheetDisplay.FontOrFallback` ile Calibri'ye düşer; WPF'nin yedeği geniş, sayılar #### olurdu.
+- WPF geometri dizesi (`Geometry.Parse`) Türkçe ayarda `$"{1.6}"` → `1,6` olur: `FormattableString.Invariant` kullan.
+- `--shot` simülasyonu (Silent) kapanışta kayıt sorusu sormaz; sorarsa görünmeyen kutu süreci kilitler.
 - `METNEÇEVİR(x;"0,00")`: Türkçe Excel tırnak içindeki biçimi yerel yorumlar, ClosedXML İngilizce yorumlar (bilinen fark).
 - `cell.GetFormattedString(tr-TR)` sayı/tarih biçimlerini doğru uygular; yerel ayara bağlı yerleşik biçimler (14, 22) elle Türkçe gösterilir.
 - Word COM ile test: gizli Word'de `SaveAs2` / `ExportAsFixedFormat` takılır. Belgeyi `$doc.WordOpenXML` ile al,
@@ -77,9 +90,9 @@ Ekran görüntüsü alıp `Read` ile bakmak, arayüz değişikliklerini doğrula
 ## Yol haritası
 
 1. ~~Faz 1-2: başlangıç ekranı + Yazı~~ (yayınlandı, 0.1.0)
-2. Faz 3: Hesap. 3a ~~ızgara, Türkçe formüller, xlsx/csv, pano, geri al~~ → 3b biçimlendirme (kalın, renk, hizalama,
-   kenarlık, birleştir, sayı biçimi menüsü, sütun/satır boyutu sürükleme, satır/sütun ekle-sil, bölmeleri dondur; geri al
-   anlık görüntüsüne stil de eklenmeli) → 3c sıralama, doldurma tutamacı, Bul/Değiştir, yazdır/PDF, formül yazarken
+2. Faz 3: Hesap. 3a ~~ızgara, Türkçe formüller, xlsx/csv, pano, geri al~~ → 3b-1 ~~hücre biçimi (yazı tipi, renk, hizalama,
+   kenarlık, birleştir, sayı biçimi menüsü, stilli geri al)~~ → 3b-2 sütun/satır boyutu sürükleme, satır/sütun ekle-sil,
+   bölmeleri dondur → 3c sıralama, doldurma tutamacı, Bul/Değiştir, yazdır/PDF, formül yazarken
    hücreye tıklayıp başvuru ekleme, 0.2.0
 3. Faz 4: paketleme (`build.ps1`, self-contained, ZIP, release), dosya ilişkilendirme
 4. Sonra: yerel yapay zekâ yardımcısı, sayfa görünümü (sayfalar alt alta), resim boyutlandırma, üst/alt bilgi, dipnot

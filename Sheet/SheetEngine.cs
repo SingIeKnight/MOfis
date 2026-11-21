@@ -55,6 +55,18 @@ public static class SheetEngine
         }
     }
 
+    /// Kitabin bellekteki xlsx kopyasi (kitap geri al adimi icin).
+    /// Akis kapatilmaz: ClosedXML akisa kaydettikten sonra onu kaynak olarak tutar; kapatilirsa sonraki
+    /// SaveAs "Cannot access a closed Stream" verir.
+    public static byte[] Snapshot(XLWorkbook wb)
+    {
+        var ms = new MemoryStream();
+        wb.SaveAs(ms, new SaveOptions { EvaluateFormulasBeforeSaving = false, ValidatePackage = false });
+        return ms.ToArray();
+    }
+
+    public static XLWorkbook Load(byte[] book) => new(new MemoryStream(book));
+
     /// Kitabi bellege kaydedip yeniden acar (hesap motoru sifirlanir). Eski kitap kapatilir.
     public static XLWorkbook Rebuild(XLWorkbook wb)
     {
@@ -67,15 +79,13 @@ public static class SheetEngine
     }
 }
 
-/// Bir hucrenin icerik anlik goruntusu (geri al / yinele icin).
-public sealed record CellSnap(int Row, int Col, string? Formula, XLCellValue Value, string NumberFormat, int NumberFormatId)
+/// Bir hucrenin icerik + stil anlik goruntusu (geri al / yinele icin).
+/// ClosedXML'de cell.Style deger kopyasi verir; baska kitaba da geri yazilabilir.
+public sealed record CellSnap(int Row, int Col, string? Formula, XLCellValue Value, IXLStyle Style)
 {
-    public static CellSnap Take(IXLCell c)
-    {
-        var nf = c.Style.NumberFormat;
-        return new CellSnap(c.Address.RowNumber, c.Address.ColumnNumber, c.HasFormula ? c.FormulaA1 : null,
-            c.HasFormula ? Blank.Value : c.CachedOrValue(), nf.Format ?? "", nf.NumberFormatId);
-    }
+    public static CellSnap Take(IXLCell c) =>
+        new(c.Address.RowNumber, c.Address.ColumnNumber, c.HasFormula ? c.FormulaA1 : null,
+            c.HasFormula ? Blank.Value : c.CachedOrValue(), c.Style);
 
     public void Restore(IXLWorksheet ws)
     {
@@ -83,31 +93,60 @@ public sealed record CellSnap(int Row, int Col, string? Formula, XLCellValue Val
         if (Formula != null) c.FormulaA1 = Formula;
         else if (Value.IsBlank) c.Clear(XLClearOptions.Contents);
         else c.Value = Value;
-        if (NumberFormat.Length > 0) c.Style.NumberFormat.Format = NumberFormat;
-        else c.Style.NumberFormat.NumberFormatId = NumberFormatId;
+        c.Style = Style;
     }
 }
 
-public sealed class UndoStep(string sheet, List<CellSnap> before, List<CellSnap> after)
+/// Geri al adimi: ya hucre anlik goruntuleri (Before/After) ya da kitabin tamami (Book: "oteki" durum,
+/// her geri al/yinele'de mevcut durumla yer degistirir).
+public sealed class UndoStep
 {
-    public string Sheet { get; } = sheet;
-    public List<CellSnap> Before { get; } = before;
-    public List<CellSnap> After { get; } = after;
+    public string Sheet { get; }
+    public List<CellSnap> Before { get; } = [];
+    public List<CellSnap> After { get; } = [];
+    public byte[]? Book { get; set; }
+    public CellRange? Selection { get; }
+
+    public UndoStep(string sheet, List<CellSnap> before, List<CellSnap> after)
+    {
+        Sheet = sheet;
+        Before = before;
+        After = after;
+    }
+
+    private UndoStep(string sheet, byte[] book, CellRange? selection)
+    {
+        Sheet = sheet;
+        Book = book;
+        Selection = selection;
+    }
+
+    public static UndoStep Workbook(string sheet, byte[] book, CellRange? selection) => new(sheet, book, selection);
+
+    public bool IsBook => Book != null;
 }
 
 public sealed class UndoStack
 {
     private const int Max = 200;
+    /// Kitap adimlari bellek yer: en fazla bu kadari tutulur (daha eskiler ve onlardan onceki adimlar atilir).
+    public const int MaxBookSteps = 20;
     private readonly List<UndoStep> _undo = [];
     private readonly Stack<UndoStep> _redo = new();
 
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
+    public int Count => _undo.Count;
 
     public void Push(UndoStep step)
     {
         _undo.Add(step);
         if (_undo.Count > Max) _undo.RemoveAt(0);
+        while (_undo.Count(s => s.IsBook) > MaxBookSteps)
+        {
+            int first = _undo.FindIndex(s => s.IsBook);
+            _undo.RemoveRange(0, first + 1);
+        }
         _redo.Clear();
     }
 

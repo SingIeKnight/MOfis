@@ -37,11 +37,113 @@
                             </StackPanel>
                         </StackPanel>
                     </HeaderedContentControl>
+
+                    <HeaderedContentControl Header="Yazı Tipi" Style="{StaticResource RibbonGroup}">
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <ComboBox x:Name="FontBox" Width="136" Height="24" IsEditable="True" IsTextSearchEnabled="True" ToolTip="Yazı tipi"
+                                          VirtualizingPanel.IsVirtualizing="True">
+                                    <ComboBox.ItemsPanel>
+                                        <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
+                                    </ComboBox.ItemsPanel>
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" FontFamily="{Binding}" FontSize="14"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <ComboBox x:Name="SizeBox" Width="54" Height="24" IsEditable="True" Margin="4,0,2,0" ToolTip="Yazı tipi boyutu"/>
+                                <Button Style="{StaticResource RibbonSmall}" Tag="&#xE8E8;" ToolTip="Yazı tipini büyüt" Click="Grow_Click" Focusable="False"/>
+                                <Button Style="{StaticResource RibbonSmall}" Tag="&#xE8E7;" ToolTip="Yazı tipini küçült" Click="Shrink_Click" Focusable="False"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <ToggleButton x:Name="BoldBtn" Style="{StaticResource RibbonToggle}" ToolTip="Kalın (Ctrl+B)" Click="Bold_Click" Focusable="False">
+                                    <TextBlock Text="K" FontWeight="Bold" FontFamily="Georgia"/>
+                                </ToggleButton>
+                                <ToggleButton x:Name="ItalicBtn" Style="{StaticResource RibbonToggle}" ToolTip="İtalik (Ctrl+I)" Click="Italic_Click" Focusable="False">
+                                    <TextBlock Text="T" FontStyle="Italic" FontFamily="Georgia"/>
+                                </ToggleButton>
+                                <ToggleButton x:Name="UnderlineBtn" Style="{StaticResource RibbonToggle}" ToolTip="Altı çizili (Ctrl+U)" Click="Underline_Click" Focusable="False">
+                                    <TextBlock Text="A" TextDecorations="Underline" FontFamily="Georgia"/>
+                                </ToggleButton>
+                                <Border Width="1" Background="{StaticResource LineBrush}" Margin="4,3"/>
+                                <Button x:Name="BorderBtn" Style="{StaticResource RibbonSmall}" ToolTip="Kenarlıklar" Click="Border_Click" Focusable="False"/>
+                                <Button x:Name="FillBtn" Style="{StaticResource RibbonSmall}" ToolTip="Dolgu rengi" Click="Fill_Click" Focusable="False">
+                                    <StackPanel>
+                                        <ContentPresenter x:Name="FillIcon" HorizontalAlignment="Center"/>
+                                        <Border x:Name="FillBar" Height="3" Width="16" Background="#FFFF00" Margin="0,1,0,0"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="FontColorBtn" Style="{StaticResource RibbonSmall}" ToolTip="Yazı tipi rengi" Click="FontColor_Click" Focusable="False">
+                                    <StackPanel>
+                                        <TextBlock Text="A" FontFamily="Georgia" FontSize="14" HorizontalAlignment="Center" Margin="0,-2,0,0"/>
+                                        <Border x:Name="FontColorBar" Height="3" Width="16" Background="#C00000"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </StackPanel>
+                    </HeaderedContentControl>
+
+                    <HeaderedContentControl Header="Hizalama" Style="{StaticResource RibbonGroup}">
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <ToggleButton x:Name="VTopBtn" Style="{StaticResource RibbonToggle}" ToolTip="Üste hizala" Click="VAlign_Click" Focusable="False"/>
+                                <ToggleButton x:Name="VMidBtn" Style="{StaticResource RibbonToggle}" ToolTip="Ortaya hizala" Click="VAlign_Click" Focusable="False"/>
+                                <ToggleButton x:Name="VBottomBtn" Style="{StaticResource RibbonToggle}" ToolTip="Alta hizala" Click="VAlign_Click" Focusable="False"/>
+                                <Border Width="1" Background="{StaticResource LineBrush}" Margin="4,3"/>
+                                <ToggleButton x:Name="WrapBtn" Style="{StaticResource RibbonToggle}" ToolTip="Uzun metni hücre içinde birden çok satıra böler" Click="Wrap_Click" Focusable="False">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ContentPresenter x:Name="WrapIcon" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Metni kaydır" FontSize="12.5" Margin="5,0,2,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </ToggleButton>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <ToggleButton x:Name="AlignLeftBtn" Style="{StaticResource RibbonToggle}" ToolTip="Sola hizala" Click="HAlign_Click" Focusable="False"/>
+                                <ToggleButton x:Name="AlignCenterBtn" Style="{StaticResource RibbonToggle}" ToolTip="Ortala" Click="HAlign_Click" Focusable="False"/>
+                                <ToggleButton x:Name="AlignRightBtn" Style="{StaticResource RibbonToggle}" ToolTip="Sağa hizala" Click="HAlign_Click" Focusable="False"/>
+                                <Border Width="1" Background="{StaticResource LineBrush}" Margin="4,3"/>
+                                <ToggleButton x:Name="MergeBtn" Style="{StaticResource RibbonToggle}" ToolTip="Seçili hücreleri birleştirip içeriği ortalar; birleşik hücrede birleştirmeyi kaldırır" Click="Merge_Click" Focusable="False">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ContentPresenter x:Name="MergeIcon" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Birleştir ve ortala" FontSize="12.5" Margin="5,0,2,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </ToggleButton>
+                                <Button x:Name="MergeMenuBtn" Style="{StaticResource RibbonSmall}" Tag="&#xE70D;" ToolTip="Birleştirme seçenekleri" Click="MergeMenu_Click" Focusable="False" MinWidth="18" Padding="0"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </HeaderedContentControl>
+
+                    <HeaderedContentControl Header="Sayı" Style="{StaticResource RibbonGroup}">
+                        <StackPanel VerticalAlignment="Center">
+                            <ComboBox x:Name="NumFmtBox" Width="140" Height="24" IsEditable="True" IsReadOnly="True" Margin="0,0,0,4" HorizontalAlignment="Left" ToolTip="Sayı biçimi"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Style="{StaticResource RibbonSmall}" ToolTip="Para birimi biçimi (Ctrl+Shift+4)" Click="Currency_Click" Focusable="False">
+                                    <TextBlock Text="₺" FontSize="15" FontWeight="SemiBold"/>
+                                </Button>
+                                <Button Style="{StaticResource RibbonSmall}" ToolTip="Yüzde biçimi (Ctrl+Shift+5)" Click="Percent_Click" Focusable="False">
+                                    <TextBlock Text="%" FontSize="14" FontWeight="SemiBold"/>
+                                </Button>
+                                <Button Style="{StaticResource RibbonSmall}" ToolTip="Binlik ayırıcı" Click="Thousands_Click" Focusable="False">
+                                    <TextBlock Text="000" FontSize="12" FontWeight="SemiBold"/>
+                                </Button>
+                                <Border Width="1" Background="{StaticResource LineBrush}" Margin="4,3"/>
+                                <Button Style="{StaticResource RibbonSmall}" ToolTip="Ondalık artır" Click="DecInc_Click" Focusable="False">
+                                    <TextBlock FontSize="11" FontWeight="SemiBold"><Run Text="+"/><Run Text=",00"/></TextBlock>
+                                </Button>
+                                <Button Style="{StaticResource RibbonSmall}" ToolTip="Ondalık azalt" Click="DecDec_Click" Focusable="False">
+                                    <TextBlock FontSize="11" FontWeight="SemiBold"><Run Text="−"/><Run Text=",0"/></TextBlock>
+                                </Button>
+                            </StackPanel>
+                        </StackPanel>
+                    </HeaderedContentControl>
+
                     <HeaderedContentControl Header="Düzenleme" Style="{StaticResource RibbonGroup}">
                         <StackPanel Orientation="Horizontal">
                             <Button Style="{StaticResource RibbonLarge}" Tag="&#xE8EF;" Content="Otomatik Toplam" ToolTip="Üstteki ya da soldaki sayıların toplamını ekler" Click="AutoSum_Click" Focusable="False"/>
                             <StackPanel VerticalAlignment="Center">
                                 <Button Style="{StaticResource RibbonSmall}" Tag="&#xE75C;" Content="İçeriği temizle" ToolTip="Seçili hücrelerin içeriğini siler (Delete)" HorizontalAlignment="Left" Click="Clear_Click" Focusable="False"/>
+                                <Button Style="{StaticResource RibbonSmall}" Tag="&#xE8E6;" Content="Biçimleri temizle" ToolTip="Seçili hücrelerin biçimini siler (içerik kalır)" HorizontalAlignment="Left" Click="ClearFormats_Click" Focusable="False"/>
                                 <Button Style="{StaticResource RibbonSmall}" Tag="&#xE710;" Content="Yeni sayfa" ToolTip="Çalışma kitabına sayfa ekler (Shift+F11)" HorizontalAlignment="Left" Click="AddSheet_Click" Focusable="False"/>
                             </StackPanel>
                         </StackPanel>

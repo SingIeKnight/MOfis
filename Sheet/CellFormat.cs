@@ -103,6 +103,10 @@ public static class SheetDisplay
                     if (baseColor == null) return null;
                     return ApplyTint(baseColor.Value, c.ThemeTint);
                 }
+                case XLColorType.Indexed when c.Indexed is 64 or 65:
+                    // 64 = sistem on plan ("otomatik"), 65 = sistem arka plan: Excel kenarlik/yazi icin varsayilan renk.
+                    // ClosedXML bunu saydam beyaz verir; cagiran varsayilana (siyah / dolgu yok) duser.
+                    return null;
                 default:
                 {
                     var d = c.Color;
@@ -148,6 +152,16 @@ public static class SheetDisplay
     }
 
     private static readonly Dictionary<Color, SolidColorBrush> BrushCache = [];
+
+    private static HashSet<string>? _installedFonts;
+
+    /// Kurulu degilse Calibri (WPF'nin kendi yedegi Segoe UI cok genis; sayilar #### olur).
+    public static string FontOrFallback(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "Calibri";
+        _installedFonts ??= new HashSet<string>(Fonts.SystemFontFamilies.Select(f => f.Source), StringComparer.OrdinalIgnoreCase);
+        return _installedFonts.Contains(name) ? name : "Calibri";
+    }
 
     public static SolidColorBrush Brush(Color c)
     {

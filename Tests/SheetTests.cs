@@ -210,6 +210,28 @@ public class SheetTests
         for (int c = 0; c < input.GetLength(1); c++)
             CellInput.Apply(ws.Cell(r + 1, c + 1), CellInput.Parse(input[r, c]));
         ws.Range("C3:C6").Style.NumberFormat.Format = "0.0%";
+
+        // 3b-1 bicimleri (Excel karsilastirmasi icin)
+        var head = SheetFormat.StyleOf(ws, new CellRange(1, 1, 1, 4));
+        head.Font.Bold = true;
+        head.Fill.PatternType = XLFillPatternValues.Solid;
+        head.Fill.BackgroundColor = XLColor.FromArgb(0xE0, 0xE7, 0xFF);
+        SheetFormat.ApplyBorder(ws.Range(1, 1, 7, 4), BorderKind.All);
+        SheetFormat.ApplyBorder(ws.Range(1, 1, 7, 4), BorderKind.ThickOutside);
+        SheetFormat.StyleOf(ws, new CellRange(2, 2, 6, 2)).NumberFormat.Format = SheetFormat.CurrencyCode;
+        SheetFormat.SetNumberFormat(ws.Cell(7, 2).Style, SheetFormat.NumberFormats.First(f => f.Name == "Uzun tarih"));
+        ws.Cell(6, 1).Style.Font.Italic = true;
+        ws.Cell(6, 1).Style.Font.FontColor = XLColor.FromArgb(0xC0, 0x00, 0x00);
+        ws.Cell(6, 1).Style.Font.FontSize = 14;
+        ws.Cell(9, 1).Value = "Birleşik ve ortalı başlık";
+        SheetFormat.Merge(ws, new CellRange(9, 1, 9, 4), center: true);
+        ws.Cell(10, 1).Value = "Uzun bir metin hücre içinde kaydırılarak birden çok satıra bölünür";
+        ws.Cell(10, 1).Style.Alignment.WrapText = true;
+        ws.Cell(10, 1).Style.Alignment.Vertical = XLAlignmentVerticalValues.Top;
+        ws.Row(10).Height = 45;
+        SheetFormat.StyleOf(ws, new CellRange(1, 6, SheetGrid.MaxRow, 6)).Fill.BackgroundColor = XLColor.FromArgb(0xFE, 0xF3, 0xC7);
+        ws.Cell(3, 6).Value = 0.25;
+        ws.Cell(3, 6).Style.NumberFormat.Format = SheetFormat.ChangeDecimals(SheetFormat.PercentCode, 1)!;
         SheetIO.Save(wb, output, 0);
     }
 

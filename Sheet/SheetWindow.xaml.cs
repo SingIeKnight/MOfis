@@ -93,6 +93,7 @@ public partial class SheetWindow : Window, IDocumentWindow
         NameBox.PreviewKeyDown += NameBox_PreviewKeyDown;
         NameBox.GotKeyboardFocus += (_, _) => NameBox.SelectAll();
 
+        InitFormatUi();
         BindWorkbook(0);
 
         _autosave.Tick += (_, _) => { if (_dirty && !_editing) AutoRecovery.SaveSheet(Recovery(), _wb); };
@@ -424,7 +425,7 @@ public partial class SheetWindow : Window, IDocumentWindow
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
         if (_editing && !CommitIfEditing()) { e.Cancel = true; return; }
-        if (!_dirty) return;
+        if (!_dirty || Silent) return; // Silent: gelistirme simulasyonu, kayit sorusu sorulmaz
         var answer = MessageBox.Show($"\"{DisplayName}\" tablosundaki değişiklikler kaydedilsin mi?", AppInfo.SheetName,
             MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         if (answer == MessageBoxResult.Cancel || (answer == MessageBoxResult.Yes && !Save())) e.Cancel = true;
@@ -481,6 +482,7 @@ public partial class SheetWindow : Window, IDocumentWindow
             _syncText = false;
         }
         UpdateStats();
+        UpdateFormatUi();
     }
 
     private void UpdateStats()
@@ -557,7 +559,7 @@ public partial class SheetWindow : Window, IDocumentWindow
         _syncText = false;
 
         var font = cell.Style.Font;
-        CellEditor.FontFamily = new FontFamily(string.IsNullOrWhiteSpace(font.FontName) ? "Calibri" : font.FontName);
+        CellEditor.FontFamily = new FontFamily(SheetDisplay.FontOrFallback(font.FontName));
         CellEditor.FontWeight = font.Bold ? FontWeights.Bold : FontWeights.Normal;
         CellEditor.FontStyle = font.Italic ? FontStyles.Italic : FontStyles.Normal;
         CellEditor.Tag = Math.Max(1, font.FontSize) * 96.0 / 72.0;
@@ -772,6 +774,58 @@ public partial class SheetWindow : Window, IDocumentWindow
         return true;
     }
 
+    /// Yapisal ya da cok buyuk degisiklik: geri al icin kitabin tamami bellekte saklanir.
+    private bool ApplyWorkbookChange(Action change)
+    {
+        byte[] before;
+        try
+        {
+            before = SheetEngine.Snapshot(_wb);
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write(ex);
+            MessageBox.Show("Değişiklik uygulanamadı:\n\n" + ex.Message, AppInfo.SheetName, MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+        var step = UndoStep.Workbook(Sheet.Name, before, View.Selection);
+        try
+        {
+            change();
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write(ex);
+            SwapBook(step);
+            MessageBox.Show("Değişiklik uygulanamadı:\n\n" + ex.Message, AppInfo.SheetName, MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+        _undo.Push(step);
+        MarkDirty();
+        View.LoadLayout();
+        AfterContentChange();
+        return true;
+    }
+
+    /// Kitap adimini uygular: mevcut kitap ile adimdaki kopya yer degistirir (geri al ve yinele ayni islem).
+    private void SwapBook(UndoStep step)
+    {
+        var current = SheetEngine.Snapshot(_wb);
+        var fresh = SheetEngine.Load(step.Book!);
+        step.Book = current;
+        int idx = ActiveSheetIndex;
+        var (ar, ac) = (View.ActiveRow, View.ActiveCol);
+        var old = _wb;
+        _wb = fresh;
+        _clip = null;
+        View.CopyMarquee = null;
+        if (!_wb.TryGetWorksheet(step.Sheet, out var ws)) ws = _wb.Worksheet(Math.Clamp(idx + 1, 1, _wb.Worksheets.Count));
+        ShowSheet(ws); // ayni adli sayfanin kaydirma konumu korunur
+        if (step.Selection is { } sel) View.SelectRange(sel);
+        else View.Select(ar, ac);
+        old.Dispose();
+    }
+
     /// Hata sonrasi: motoru sifirla (kitabi bellekte yeniden ac) ve eski icerigi geri yaz.
     private void RestoreAfterFailure(string sheetName, List<CellSnap> before)
     {
@@ -805,6 +859,22 @@ public partial class SheetWindow : Window, IDocumentWindow
         if (_editing) { CancelEdit(); return; }
         var step = undo ? _undo.Undo() : _undo.Redo();
         if (step == null) return;
+        if (step.IsBook)
+        {
+            try
+            {
+                SwapBook(step);
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.Write(ex);
+                MessageBox.Show("Geri alınamadı:\n\n" + ex.Message, AppInfo.SheetName, MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            MarkDirty();
+            AfterContentChange();
+            UpdateFormatUi();
+            return;
+        }
         if (!_wb.TryGetWorksheet(step.Sheet, out var ws)) return;
         if (ws != View.Sheet) ShowSheet(ws);
         var snaps = undo ? step.Before : step.After;
@@ -1006,6 +1076,11 @@ public partial class SheetWindow : Window, IDocumentWindow
         GridBind(Key.Insert, ModifierKeys.Shift, PasteClipboard);
         GridBind(Key.Z, ModifierKeys.Control, () => UndoRedo(undo: true));
         GridBind(Key.Y, ModifierKeys.Control, () => UndoRedo(undo: false));
+        GridBind(Key.B, ModifierKeys.Control, ToggleBold);
+        GridBind(Key.I, ModifierKeys.Control, ToggleItalic);
+        GridBind(Key.U, ModifierKeys.Control, ToggleUnderline);
+        GridBind(Key.D4, ModifierKeys.Control | ModifierKeys.Shift, () => ApplyNumberFormat(SheetFormat.CurrencyCode));
+        GridBind(Key.D5, ModifierKeys.Control | ModifierKeys.Shift, () => ApplyNumberFormat(SheetFormat.PercentCode));
         GridBind(Key.Escape, ModifierKeys.None, () =>
         {
             _clip = null;
@@ -1074,6 +1149,48 @@ public partial class SheetWindow : Window, IDocumentWindow
         log.AppendLine($"redo E3 => '{SheetDisplay.Text(Sheet.Cell("E3"))}'");
         View.SelectRange(new CellRange(2, 2, 3, 2));
         log.AppendLine("Durum: " + SumText.Text);
+
+        // ---- 3b-1 bicim
+        string B2() => $"B2='{SheetDisplay.Text(Sheet.Cell("B2"))}' kalinA1={Sheet.Cell("A1").Style.Font.Bold}";
+        View.SelectRange(new CellRange(1, 1, 1, 4));
+        ToggleBold();
+        ApplyFormat(st => { st.Fill.PatternType = XLFillPatternValues.Solid; st.Fill.BackgroundColor = XLColor.FromArgb(0xE0, 0xE7, 0xFF); });
+        View.Select(1, 1);
+        log.AppendLine($"A1 kalin dugmesi={BoldBtn.IsChecked} bicim kutusu='{NumFmtBox.Text}'");
+        View.SelectRange(new CellRange(1, 1, 4, 4));
+        ApplyBorder(BorderKind.All);
+        View.SelectRange(new CellRange(2, 2, 4, 2));
+        ApplyNumberFormat(SheetFormat.CurrencyCode);
+        StepDecimals(+1);
+        log.AppendLine("para + ondalik: " + B2() + $" kutu='{NumFmtBox.Text}' B genislik={Sheet.Column(2).Width}");
+        UndoRedo(undo: true);
+        log.AppendLine("geri al: " + B2());
+        UndoRedo(undo: true);
+        log.AppendLine("geri al: " + B2());
+        UndoRedo(undo: false);
+        UndoRedo(undo: false);
+        log.AppendLine("yinele x2: " + B2());
+
+        Type("F1", "Birleşik başlık");
+        View.SelectRange(new CellRange(1, 6, 2, 8));
+        DoMerge(center: true);
+        log.AppendLine($"birlestir: {Sheet.MergedRanges.Count} aralik, F1 hiza={Sheet.Cell("F1").Style.Alignment.Horizontal}, birlestir dugmesi={MergeBtn.IsChecked}");
+        UndoRedo(undo: true);
+        log.AppendLine($"geri al: {Sheet.MergedRanges.Count} aralik, F1='{SheetDisplay.Text(Sheet.Cell("F1"))}'");
+        UndoRedo(undo: false);
+        log.AppendLine($"yinele: {Sheet.MergedRanges.Count} aralik");
+
+        View.SelectRange(new CellRange(1, 9, SheetGrid.MaxRow, 9));
+        ApplyFormat(st => { st.Fill.PatternType = XLFillPatternValues.Solid; st.Fill.BackgroundColor = XLColor.FromArgb(0xFE, 0xF3, 0xC7); });
+        log.AppendLine($"I sutunu dolgu={Sheet.Column(9).Style.Fill.PatternType} hucre sayisi={Sheet.CellsUsed(XLCellsUsedOptions.All).Count()}");
+
+        View.Select(4, 1);
+        SetFontSize(16);
+        log.AppendLine($"A4 16pt: satir 4 yukseklik={Sheet.Row(4).Height} pt, boyut kutusu='{SizeBox.Text}'");
+        UndoRedo(undo: true);
+        log.AppendLine($"geri al: A4 boyut={Sheet.Cell("A4").Style.Font.FontSize} satir 4={Sheet.Row(4).Height}");
+        UndoRedo(undo: false);
+        View.Select(1, 1);
         foreach (var m in _silentLog) log.AppendLine("Uyarı: " + m);
         return log.ToString();
     }

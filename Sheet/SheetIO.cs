@@ -90,17 +90,21 @@ public static class SheetIO
                 }
                 else
                 {
+                    // ClosedXML kaydettigi akisi kaynak olarak tutar; dosya akisi kapaninca sonraki SaveAs
+                    // (geri al kopyasi, yeniden kayit) "closed file" verir. Bu yuzden kapatilmayan bellege kaydedilir.
+                    var ms = new MemoryStream();
                     try
                     {
                         // Formul sonuclari dosyaya da yazilsin: baska programlar hesaplamadan gosterebilsin.
-                        wb.SaveAs(fs, new SaveOptions { EvaluateFormulasBeforeSaving = true, ValidatePackage = false });
+                        wb.SaveAs(ms, new SaveOptions { EvaluateFormulasBeforeSaving = true, ValidatePackage = false });
                     }
                     catch
                     {
                         // Motorun hesaplayamadigi bir formul kaydi engellemesin.
-                        fs.SetLength(0);
-                        wb.SaveAs(fs, new SaveOptions { EvaluateFormulasBeforeSaving = false, ValidatePackage = false });
+                        ms = new MemoryStream();
+                        wb.SaveAs(ms, new SaveOptions { EvaluateFormulasBeforeSaving = false, ValidatePackage = false });
                     }
+                    fs.Write(ms.GetBuffer(), 0, (int)ms.Length);
                 }
             }
             File.Move(tmp, path, overwrite: true);
